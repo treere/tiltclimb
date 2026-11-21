@@ -161,6 +161,27 @@ keyboard/drag fallback.
 - **Nothing else changes**: score, levels and the record never read the power-up, and the timer freezes
   while paused and resets at every run.
 
+## Diagnostics
+
+- **Hold FIRE for five seconds** to open the performance overlay, **tap the overlay** to close it. The
+  long press does not fire a shot, and the panel sits below the score, well away from the fire band.
+- It reports frames per second, median and worst frame over the last three seconds, the level, and the
+  worst frame around the last level changes. It exists only between open and close: opening it on a
+  phone is the point, since a desktop cannot feel a phone's stutter.
+- `?diag=1` opens it at startup, which is what the headless tests use.
+
+## Interface cost
+
+- **Canvas graphics are cached**: every label, the heat bar, the buttons and the icons pass `cache: true` to
+  `ex.Canvas` and call `flagDirty()` only when what they paint changes. Excalibur marks a canvas dirty after
+  every draw unless told otherwise, which re-rasterized and re-uploaded a dozen graphics per frame — around
+  720 texture uploads per second at 60 fps. Measured after the change: **0.9 rasterizations per frame** while
+  climbing, **0** while paused, and **0** on frames where nothing changes.
+- **The score label is capped at five rebuilds per second**: it used to change sixteen times per second,
+  invisible to the player and one raster each time.
+- **The tilt reading is whole degrees**: a tenth of a degree of sensor noise used to rebuild the label on
+  every frame.
+
 ## Biomes
 
 - **A biome every five levels**: levels 1–5 are low orbit, 6–10 the asteroid belt, 11–15 a frozen drift,

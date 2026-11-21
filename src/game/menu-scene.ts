@@ -247,11 +247,9 @@ export class MenuScene extends ex.Scene {
   private refreshReadout(elapsed: number): void {
     const available = session.tilt.isAvailable;
 
-    this.angleText.setText(
-      available
-        ? `${session.tilt.relativeDegrees >= 0 ? '+' : ''}${session.tilt.relativeDegrees.toFixed(1)}°`
-        : '—',
-    );
+    // Whole degrees: a tenth of a degree of sensor noise used to rebuild the label on every frame.
+    const degrees = Math.round(session.tilt.relativeDegrees);
+    this.angleText.setText(available ? `${degrees >= 0 ? '+' : ''}${degrees}°` : '—');
 
     const axis = available ? session.tilt.axis(elapsed) : 0;
     // The needle is drawn from its top-left corner, so subtract half its width.

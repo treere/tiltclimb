@@ -17,23 +17,42 @@ const HOT_FROM = 0.6;
 export class HeatBar extends ex.ScreenElement {
   private value = 0;
   private jammed = false;
+  /** What the raster currently shows: rebuilt only when the drawn shape would differ. */
+  private paintedFill = -1;
+  private paintedColor = '';
+  private readonly graphic: ex.Canvas;
 
   constructor(x: number, y: number) {
     super({ name: 'heat-bar', x: x - WIDTH / 2, y: y - HEIGHT / 2, width: WIDTH, height: HEIGHT });
 
-    this.graphics.use(
-      new ex.Canvas({
-        width: WIDTH,
-        height: HEIGHT,
-        draw: (ctx: CanvasRenderingContext2D) => this.paint(ctx),
-      }),
-    );
+    this.graphic = new ex.Canvas({
+      width: WIDTH,
+      height: HEIGHT,
+      cache: true,
+      draw: (ctx: CanvasRenderingContext2D) => this.paint(ctx),
+    });
+    this.graphics.use(this.graphic);
   }
 
   /** `fraction` in [0, 1]; `jammed` forces the warning colour whatever the fraction. */
   setValue(fraction: number, jammed: boolean): void {
-    this.value = Math.min(1, Math.max(0, Number.isFinite(fraction) ? fraction : 0));
+    const value = Math.min(1, Math.max(0, Number.isFinite(fraction) ? fraction : 0));
+    const fill = fillWidthFor(value);
+    const color = colorFor(value, jammed);
+
+    // A whole pixel of fill and a colour step are the only changes that can be seen: everything
+    // between them would rebuild an identical bitmap.
+    if (Math.round(fill) === Math.round(this.paintedFill) && color === this.paintedColor) {
+      this.value = value;
+      this.jammed = jammed;
+      return;
+    }
+
+    this.value = value;
     this.jammed = jammed;
+    this.paintedFill = fill;
+    this.paintedColor = color;
+    this.graphic.flagDirty();
   }
 
   private paint(ctx: CanvasRenderingContext2D): void {
@@ -48,17 +67,22 @@ export class HeatBar extends ex.ScreenElement {
 
     const fillWidth = Math.max(this.value > 0 ? HEIGHT : 0, WIDTH * this.value);
     if (fillWidth > 0) {
-      ctx.fillStyle = this.fillColor();
+      ctx.fillStyle = colorFor(this.value, this.jammed);
       ctx.beginPath();
       ctx.roundRect(0, 0, fillWidth, HEIGHT, radius);
       ctx.fill();
     }
   }
+}
 
-  private fillColor(): string {
-    if (this.jammed) {
-      return JAMMED;
-    }
-    return this.value >= HOT_FROM ? HOT : COOL;
+/** Width of the drawn fill: a visible stub as soon as there is any heat, then proportional. */
+function fillWidthFor(value: number): number {
+  return Math.max(value > 0 ? HEIGHT : 0, WIDTH * value);
+}
+
+function colorFor(value: number, jammed: boolean): string {
+  if (jammed) {
+    return JAMMED;
   }
+  return value >= HOT_FROM ? HOT : COOL;
 }

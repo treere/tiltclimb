@@ -32,6 +32,15 @@ export class UiText {
   private readonly options: Required<Omit<UiTextOptions, 'maxWidth'>> & { maxWidth: number | null };
   private current = '';
   private lines: string[] = [''];
+  /**
+   * One canvas graphic for the whole life of the label, cached: the raster is rebuilt only when the
+   * text or the colour changes. Without `cache` the engine marks the canvas dirty after every draw,
+   * which re-rasterizes and re-uploads it on every frame — twelve of these on the climb screen.
+   */
+  private canvasGraphic: ex.Canvas | null = null;
+  private paintLines: string[] = [''];
+  private paintWidth = 1;
+  private paintHeight = 1;
 
   constructor(scene: ex.Scene, options: UiTextOptions) {
     this.options = {
@@ -59,9 +68,13 @@ export class UiText {
 
   /** Changes the colour; the graphic is rebuilt with the same content. */
   setColor(color: string): void {
+    if (color === this.options.color) {
+      return;
+    }
     this.options.color = color;
     this.current = '';
     this.setLines(this.lines);
+    this.canvasGraphic?.flagDirty();
   }
 
   setLines(lines: string[]): void {
@@ -81,32 +94,27 @@ export class UiText {
       Math.ceil(Math.max(0, ...wrapped.map((l) => ctx.measureText(l).width))),
     );
     const height = Math.max(1, Math.ceil(wrapped.length * this.options.lineHeight));
-    const drawLines = wrapped;
-    const { lineHeight, color, align, shadow, weight, size } = this.options;
+    const align = this.options.align;
 
-    const canvas = new ex.Canvas({
-      width,
-      height,
-      draw: (target: CanvasRenderingContext2D) => {
-        target.clearRect(0, 0, width, height);
-        target.font = `${weight} ${size}px ${FAMILY}`;
-        target.textBaseline = 'middle';
-        target.textAlign = align === 'center' ? 'center' : 'left';
-        target.fillStyle = color;
-        if (shadow) {
-          target.shadowColor = 'rgba(0, 0, 0, 0.75)';
-          target.shadowOffsetX = 2;
-          target.shadowOffsetY = 2;
-          target.shadowBlur = 0;
-        }
-        drawLines.forEach((line, index) => {
-          const x = align === 'center' ? width / 2 : 0;
-          target.fillText(line, x, lineHeight * (index + 0.5));
-        });
-      },
-    });
+    this.paintLines = wrapped;
+    this.paintWidth = width;
+    this.paintHeight = height;
 
-    this.actor.graphics.use(canvas);
+    if (!this.canvasGraphic) {
+      this.canvasGraphic = new ex.Canvas({
+        width,
+        height,
+        cache: true,
+        draw: (target: CanvasRenderingContext2D) => this.paint(target),
+      });
+      this.actor.graphics.use(this.canvasGraphic);
+    } else {
+      // Setting the size flags the raster dirty by itself; the explicit flag covers a text change
+      // that happens to keep the same box (999 -> 111, or a one-degree step in the tilt reading).
+      this.canvasGraphic.width = width;
+      this.canvasGraphic.height = height;
+      this.canvasGraphic.flagDirty();
+    }
 
     // The actor is anchored top-left, so the box is positioned from the configured centre.
     this.actor.pos.x = align === 'center' ? this.options.x - width / 2 : this.options.x;
@@ -121,6 +129,28 @@ export class UiText {
     const height = this.actor.graphics.current?.height ?? 1;
     this.actor.pos.x = this.options.align === 'center' ? x - width / 2 : x;
     this.actor.pos.y = this.options.valign === 'top' ? y : y - height / 2;
+  }
+
+  private paint(target: CanvasRenderingContext2D): void {
+    const { lineHeight, color, align, shadow, weight, size } = this.options;
+    const width = this.paintWidth;
+    const height = this.paintHeight;
+
+    target.clearRect(0, 0, width, height);
+    target.font = `${weight} ${size}px ${FAMILY}`;
+    target.textBaseline = 'middle';
+    target.textAlign = align === 'center' ? 'center' : 'left';
+    target.fillStyle = color;
+    if (shadow) {
+      target.shadowColor = 'rgba(0, 0, 0, 0.75)';
+      target.shadowOffsetX = 2;
+      target.shadowOffsetY = 2;
+      target.shadowBlur = 0;
+    }
+    this.paintLines.forEach((line, index) => {
+      const x = align === 'center' ? width / 2 : 0;
+      target.fillText(line, x, lineHeight * (index + 0.5));
+    });
   }
 
   private fontSpec(): string {

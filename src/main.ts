@@ -4,11 +4,13 @@ import { attachAudio, effectSounds, musicSounds } from './audio/sounds';
 import { ClimbScene } from './game/climb-scene';
 import { BACKGROUND_COLOR, WORLD_HEIGHT, WORLD_WIDTH } from './game/constants';
 import { CreditsScene } from './game/credits-scene';
+import { attachDiagnostics, showDiagnostics } from './game/diagnostics';
 import { createExplosionSources } from './game/explosion';
 import { MenuScene } from './game/menu-scene';
 import { renderPixelRatio } from './game/render-density';
 import { imageSources } from './game/sprites';
 import { ThemedLoader } from './ui/loading-screen';
+import { installPressRouter } from './ui/press-router';
 
 const engine = new ex.Engine({
   width: WORLD_WIDTH,
@@ -32,6 +34,8 @@ const engine = new ex.Engine({
   backgroundColor: ex.Color.fromHex(BACKGROUND_COLOR),
   suppressPlayButton: true,
 });
+
+installPressRouter(engine);
 
 engine.add('menu', new MenuScene());
 engine.add('climb', new ClimbScene());
@@ -78,6 +82,11 @@ const loader = new ThemedLoader([
 (window as unknown as { __loader?: unknown }).__loader = loader;
 await engine.start(loader);
 await loader.show();
+
+attachDiagnostics(engine);
+if (new URLSearchParams(window.location.search).has('diag')) {
+  showDiagnostics();
+}
 await engine.goToScene('menu');
 
 /**

@@ -32,6 +32,7 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from './constants';
+import { showDiagnostics } from './diagnostics';
 import { type Enemy, EnemyPool } from './enemy';
 import { ARCHETYPES, kindsAvailableAt, maxAliveAt } from './enemy-archetypes';
 import { ExplosionPool } from './explosion';
@@ -68,6 +69,9 @@ type SceneContext = ex.SceneActivationContext<unknown>;
 const MARGIN_X = 24;
 const OBSTACLE_EDGE_MARGIN = 48;
 const EXIT_DELAY_MS = 500;
+
+/** Minimum wall-clock gap between two rebuilds of the score label. */
+const SCORE_LABEL_MS = 200;
 /** How long the level announcement stays on screen. */
 const LEVEL_BANNER_MS = 1200;
 const FIRE_BUTTON_Y = WORLD_HEIGHT - 96;
@@ -116,6 +120,8 @@ export class ClimbScene extends ex.Scene {
   /** Wall clock: the banner must fade after a second of real time, not of game clock. */
   private levelBannerUntil = 0;
   private lastShotAt = 0;
+  /** Wall clock of the last score label rebuild: a reading, not a feedback signal. */
+  private scoreLabelAt = 0;
   private exitTimer: ReturnType<typeof setTimeout> | null = null;
   private paused = false;
   /**
@@ -406,10 +412,19 @@ export class ClimbScene extends ex.Scene {
 
   private updateScore(): void {
     const total = climbScore(this.climbedHeight(), this.killPoints);
-    if (total > this.score) {
-      this.score = total;
-      this.scoreText.setText(String(total));
+    if (total <= this.score) {
+      return;
     }
+    this.score = total;
+
+    // At most five rebuilds per second. The score is a reading: sixteen updates per second were
+    // invisible to the player and cost a full raster plus texture upload each time.
+    const now = performance.now();
+    if (now - this.scoreLabelAt < SCORE_LABEL_MS) {
+      return;
+    }
+    this.scoreLabelAt = now;
+    this.scoreText.setText(String(total));
   }
 
   private updateEnemies(elapsed: number): void {
@@ -855,6 +870,9 @@ export class ClimbScene extends ex.Scene {
       label: 'FIRE',
       onPress: () => {
         this.fireHero();
+      },
+      onLongPress: () => {
+        showDiagnostics();
       },
     });
     this.fireButton.z = 100;

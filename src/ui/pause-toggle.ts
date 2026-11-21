@@ -13,21 +13,26 @@ const ICON = '#dbeafe';
  */
 export class PauseToggle extends ex.ScreenElement {
   private paused = false;
+  private readonly graphic: ex.Canvas;
 
   constructor(x: number, y: number) {
     super({ name: 'pause-toggle', x: x - SIZE / 2, y: y - SIZE / 2, width: SIZE, height: SIZE });
 
-    this.graphics.use(
-      new ex.Canvas({
-        width: SIZE,
-        height: SIZE,
-        draw: (ctx: CanvasRenderingContext2D) => this.paint(ctx),
-      }),
-    );
+    this.graphic = new ex.Canvas({
+      width: SIZE,
+      height: SIZE,
+      cache: true,
+      draw: (ctx: CanvasRenderingContext2D) => this.paint(ctx),
+    });
+    this.graphics.use(this.graphic);
   }
 
   setPaused(paused: boolean): void {
+    if (paused === this.paused) {
+      return;
+    }
     this.paused = paused;
+    this.graphic.flagDirty();
   }
 
   private paint(ctx: CanvasRenderingContext2D): void {

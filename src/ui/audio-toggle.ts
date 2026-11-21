@@ -14,19 +14,23 @@ const ICON_OFF = '#93a7bb';
  * touch area: big enough for a thumb, small enough not to compete with the three buttons.
  */
 export class AudioToggle extends ex.ScreenElement {
+  private readonly graphic: ex.Canvas;
+
   constructor(x: number, y: number) {
     super({ name: 'audio-toggle', x: x - SIZE / 2, y: y - SIZE / 2, width: SIZE, height: SIZE });
 
-    this.graphics.use(
-      new ex.Canvas({
-        width: SIZE,
-        height: SIZE,
-        draw: (ctx: CanvasRenderingContext2D) => this.paint(ctx),
-      }),
-    );
+    this.graphic = new ex.Canvas({
+      width: SIZE,
+      height: SIZE,
+      cache: true,
+      draw: (ctx: CanvasRenderingContext2D) => this.paint(ctx),
+    });
+    this.graphics.use(this.graphic);
 
     this.on('pointerup', () => {
       audio.toggleMuted();
+      // The icon is the only feedback for the mute state, so it has to redraw on the change.
+      this.graphic.flagDirty();
     });
   }
 
